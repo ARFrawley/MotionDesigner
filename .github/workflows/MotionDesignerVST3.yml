@@ -1,1 +1,44 @@
+name: Build Motion Windows VST3
 
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2022
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure
+        run: cmake -S . -B build -A x64
+
+      - name: Compile VST3
+        run: cmake --build build --config Release
+
+      - name: Run tests
+        run: ctest --test-dir build -C Release --output-on-failure
+
+      - name: Package VST3
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path package -Force
+          $plugins = @(Get-ChildItem build -Recurse -Directory -Filter *.vst3)
+          if ($plugins.Count -eq 0) {
+            throw "No VST3 bundle found"
+          }
+          foreach ($plugin in $plugins) {
+            Copy-Item $plugin.FullName -Destination package -Recurse -Force
+          }
+
+      - name: Upload VST3
+        uses: actions/upload-artifact@v4
+        with:
+          name: MIDInfinity-Motion-0.1-Windows-VST3
+          path: package/
+          if-no-files-found: error
